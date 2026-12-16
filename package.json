@@ -1,0 +1,22 @@
+{
+  "name": "discord-dashboard",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Bot Discord avec tableau de bord de publication",
+  "main": "src.js",
+  "scripts": {
+    "start": "node src.js",
+    "dev": "node --watch src.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "discord.js": "^14.25.1",
+    "dotenv": "^16.4.7",
+    "express": "^5.1.0",
+    "express-session": "^1.18.2",
+    "helmet": "^8.1.0",
+    "cors": "^2.8.5"
+  }
+}

@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Discord Publisher</title>
+<style>
+:root{color-scheme:dark;font-family:Inter,system-ui,sans-serif;background:#111318;color:#f2f3f5}
+*{box-sizing:border-box}body{margin:0}main{max-width:980px;margin:40px auto;padding:0 18px}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+h1{font-size:28px;margin:0}p{color:#b5bac1}.panel{background:#1e2128;border:1px solid #343943;border-radius:14px;padding:20px;margin:18px 0}
+label{display:block;font-weight:650;margin:14px 0 7px}input,select,textarea{width:100%;padding:12px;border-radius:8px;border:1px solid #454b57;background:#12151b;color:#fff;font:inherit}
+textarea{min-height:130px;resize:vertical}button,.login{display:inline-block;background:#5865f2;color:white;border:0;border-radius:8px;padding:11px 15px;font-weight:700;cursor:pointer;text-decoration:none}
+button.secondary{background:#3a3f4b}button:disabled{opacity:.5;cursor:not-allowed}.toolbar{display:flex;gap:7px;flex-wrap:wrap;margin:8px 0}.toolbar button{padding:7px 10px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.hint{font-size:13px;color:#aeb4bf}.status{padding:10px;border-radius:8px;background:#141820;white-space:pre-wrap}.hidden{display:none}
+@media(max-width:650px){.grid{grid-template-columns:1fr}main{margin:22px auto}}
+</style>
+</head>
+<body><main>
+<header><div><h1>Discord Publisher</h1><p>Tableau de bord pour publier avec ton bot.</p></div><div id="account"></div></header>
+<section class="panel" id="welcome"><p>Connecte ton compte Discord pour choisir un serveur et un salon où le bot est présent.</p><a class="login" id="loginLink" href="#">Se connecter avec Discord</a></section>
+<section class="panel hidden" id="app">
+<div class="grid">
+<div><label for="guild">Serveur</label><select id="guild"><option value="">Chargement…</option></select></div>
+<div><label for="channel">Salon</label><select id="channel"><option value="">Choisis un serveur</option></select></div>
+</div>
+<label for="content">Message (Markdown Discord)</label>
+<div class="toolbar">
+<button type="button" data-wrap="**">Gras</button><button type="button" data-wrap="*">Italique</button>
+<button type="button" data-wrap="__">Souligné</button><button type="button" data-wrap="~~">Barré</button>
+<button type="button" data-insert="> ">Citation</button><button type="button" data-insert="- ">Liste</button>
+<button type="button" data-insert="`code`">Code</button><button type="button" data-insert="```js\n\n```">Bloc code</button>
+</div>
+<textarea id="content" maxlength="2000" placeholder="Écris ton message…"></textarea>
+<div class="hint"><span id="count">0</span>/2000 caractères. Markdown : **gras**, *italique*, __souligné__, ~~barré~~, > citation, `code`, ```bloc de code```.</div>
+<details style="margin-top:18px"><summary>Ajouter un embed (carte enrichie Discord)</summary>
+<div class="grid">
+<div><label for="embedTitle">Titre</label><input id="embedTitle" maxlength="256" placeholder="Titre de l'embed"></div>
+<div><label for="embedAuthor">Auteur</label><input id="embedAuthor" maxlength="256" placeholder="Nom de l'auteur"></div>
+</div>
+<label for="embedDesc">Description</label><textarea id="embedDesc" maxlength="4096" placeholder="Description de la carte…"></textarea>
+<div class="grid">
+<div><label for="embedColor">Couleur</label><input id="embedColor" type="color" value="#5865f2"></div>
+<div><label for="embedUrl">Lien du titre (https)</label><input id="embedUrl" type="url" placeholder="https://exemple.com"></div>
+</div>
+<label for="embedFooter">Pied de page</label><input id="embedFooter" maxlength="2048" placeholder="Texte en bas de l'embed">
+</details>
+<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:20px"><button id="send">Publier le message</button><button class="secondary" id="logout">Déconnexion</button></div>
+<p class="status" id="status" role="status">Prêt.</p>
+</section>
+</main>
+<script src="./config.js"></script>
+<script>
+const API = (window.DISCORD_API_BASE || "").replace(/\\/$/, "");
+let csrf = "";
+const $ = id => document.getElementById(id);
+async function api(url, options={}) {
+  const headers = {...(options.headers||{})};
+  if (options.body) headers["Content-Type"]="application/json";
+  if (csrf) headers["X-CSRF-Token"]=csrf;
+  const r=await fetch(API+url,{...options,headers,credentials:"include"});
+  const data=await r.json().catch(()=>({}));
+  if(!r.ok) throw new Error(data.error||"Erreur réseau");
+  return data;
+}
+function status(s){$("status").textContent=s}
+$("loginLink").href = API + "/login";
+async function init(){
+ try{
+  const me=await api("/api/me"); csrf=me.csrf;
+  $("welcome").classList.add("hidden"); $("app").classList.remove("hidden");
+  $("account").textContent="Connecté : "+me.user.username;
+  const guilds=await api("/api/guilds");
+  $("guild").innerHTML='<option value="">Choisir un serveur</option>'+guilds.map(g=>`<option value="${g.id}">${escapeHtml(g.name)}</option>`).join("");
+  if(!guilds.length) status("Aucun serveur disponible : ajoute le bot à un serveur où tu as les droits de gestion.");
+ }catch(e){ $("welcome").classList.remove("hidden"); }
+}
+function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+$("guild").addEventListener("change",async()=>{
+ $("channel").innerHTML='<option value="">Chargement…</option>';
+ try{const cs=await api(`/api/guilds/${$("guild").value}/channels`);
+ $("channel").innerHTML='<option value="">Choisir un salon</option>'+cs.map(c=>`<option value="${c.id}"># ${escapeHtml(c.name)}</option>`).join("");
+ }catch(e){status(e.message)}
+});
+$("content").addEventListener("input",()=>$("count").textContent=$("content").value.length);
+document.querySelectorAll("[data-wrap]").forEach(b=>b.onclick=()=>{
+ const t=$("content"),a=t.selectionStart,z=t.selectionEnd,mark=b.dataset.wrap;
+ const selected=t.value.slice(a,z)||"texte";t.setRangeText(mark+selected+mark,a,z,"select");t.focus();t.dispatchEvent(new Event("input"));
+});
+document.querySelectorAll("[data-insert]").forEach(b=>b.onclick=()=>{
+ const t=$("content"),a=t.selectionStart,z=t.selectionEnd;
+ t.setRangeText(b.dataset.insert,a,z,"end");t.focus();t.dispatchEvent(new Event("input"));
+});
+$("send").onclick=async()=>{
+ try{
+  $("send").disabled=true;status("Envoi en cours…");
+  const content=$("content").value;
+  const embed={title:$("embedTitle").value,author:$("embedAuthor").value,description:$("embedDesc").value,color:$("embedColor").value,url:$("embedUrl").value,footer:$("embedFooter").value};
+  const hasEmbed=Object.entries(embed).some(([k,v])=>k==="color"?false:!!v.trim());
+  await api("/api/send",{method:"POST",body:JSON.stringify({guildId:$("guild").value,channelId:$("channel").value,content,embed:hasEmbed?embed:null})});
+  status("Message publié !");
+ }catch(e){status(e.message)}finally{$("send").disabled=false}
+};
+$("logout").onclick=async()=>{try{await api("/logout",{method:"POST"});location.reload()}catch(e){status(e.message)}};
+init();
+</script></body></html>
